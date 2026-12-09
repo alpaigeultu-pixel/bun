@@ -1,0 +1,1547 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>분실물 관리 및 보관 기한 계산기</title>
+    <meta
+      name="description"
+      content="분실물을 Firebase Firestore에 등록·관리하고 습득일과 기준일로 보관 경과일 및 이관 대상을 계산하는 단일 HTML 웹 앱입니다."
+    />
+    <meta property="og:title" content="분실물 관리 및 보관 기한 계산기" />
+    <meta
+      property="og:description"
+      content="분실물을 Firebase Firestore에 등록·관리하고 습득일과 기준일로 보관 경과일 및 이관 대상을 계산하는 단일 HTML 웹 앱입니다."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg-canvas: #f8fafc;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --border-hairline: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent-primary: #1d4ed8;
+        --accent-primary-hover: #1e40af;
+        --accent-ink: #ffffff;
+        --status-active: #16a34a;
+        --status-active-bg: #f0fdf4;
+        --status-warning: #d97706;
+        --status-warning-bg: #fffbeb;
+        --status-danger: #dc2626;
+        --status-danger-bg: #fef2f2;
+        --status-done: #475569;
+        --radius-panel: 10px;
+        --radius-control: 7px;
+        --font-sans: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
+          'Noto Sans KR', 'Segoe UI', sans-serif;
+        --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Top Bar (3-zone contract) */
+      .topbar {
+        background-color: var(--bg-surface);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .topbar-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+      }
+
+      .brand-wordmark {
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .topnav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .topnav a {
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 4px 0;
+        border-bottom: 1px solid transparent;
+        transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .topnav a:hover {
+        color: var(--text-primary);
+        border-bottom-color: var(--text-primary);
+      }
+
+      .topbar-action {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+
+      .user-name-text {
+        font-size: 13px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        max-width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 8px 16px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.2;
+        border-radius: var(--radius-control);
+        border: 1px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .btn:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent-primary);
+        outline-offset: 2px;
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background-color: var(--accent-primary);
+        color: var(--accent-ink);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-primary-hover);
+      }
+
+      .btn-secondary {
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        border-color: var(--border-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background-color: var(--bg-subtle);
+      }
+
+      .btn-sm {
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+
+      .btn-ghost-danger {
+        background-color: transparent;
+        color: var(--text-muted);
+        border-color: transparent;
+        min-height: 34px;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .btn-ghost-danger:hover:not(:disabled) {
+        color: var(--status-danger);
+        background-color: var(--status-danger-bg);
+      }
+
+      /* Main Layout */
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 28px 24px 48px;
+      }
+
+      .page-intro {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      .page-title {
+        margin: 0 0 6px;
+        font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.25;
+        text-wrap: balance;
+      }
+
+      .page-subtitle {
+        margin: 0;
+        font-size: 14px;
+        color: var(--text-secondary);
+      }
+
+      /* Summary Strip (no nested cards) */
+      .summary-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-panel);
+        margin-bottom: 24px;
+      }
+
+      .summary-cell {
+        padding: 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .summary-cell + .summary-cell {
+        border-left: 1px solid var(--border-hairline);
+      }
+
+      .summary-label {
+        font-size: 13px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .summary-value {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+      }
+
+      /* Workspace 2-column grid */
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      .panel {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-panel);
+      }
+
+      .panel-section {
+        padding: 22px 24px;
+      }
+
+      .panel-section + .panel-section {
+        border-top: 1px solid var(--border-hairline);
+      }
+
+      .section-heading {
+        margin: 0 0 4px;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+      }
+
+      .section-desc {
+        margin: 0 0 18px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      /* Forms */
+      .form-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .form-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .field input {
+        width: 100%;
+        min-height: 40px;
+        padding: 8px 12px;
+        font-family: inherit;
+        font-size: 14px;
+        color: var(--text-primary);
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-control);
+        transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .field input::placeholder {
+        color: #94a3b8;
+      }
+
+      .field input:hover {
+        border-color: #94a3b8;
+      }
+
+      .field input:focus {
+        border-color: var(--accent-primary);
+      }
+
+      .form-actions {
+        margin-top: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .feedback-line {
+        font-size: 13px;
+        color: var(--text-secondary);
+        min-height: 20px;
+      }
+
+      .feedback-line.is-error {
+        color: var(--status-danger);
+        font-weight: 500;
+      }
+
+      .feedback-line.is-success {
+        color: var(--status-active);
+        font-weight: 500;
+      }
+
+      /* Auth Callout Banner (hairline, no thick left border) */
+      .auth-notice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-control);
+        margin-bottom: 18px;
+      }
+
+      .auth-notice-text {
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      /* List Toolbar */
+      .list-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px;
+        background-color: var(--bg-subtle);
+        border-radius: var(--radius-control);
+      }
+
+      .segmented button {
+        min-height: 32px;
+        padding: 5px 12px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .segmented button.is-active {
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+
+      .search-input {
+        min-height: 38px;
+        width: 210px;
+        padding: 6px 12px;
+        font-family: inherit;
+        font-size: 13px;
+        color: var(--text-primary);
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-control);
+      }
+
+      /* Table */
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+      }
+
+      th {
+        padding: 10px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border-hairline);
+        white-space: nowrap;
+      }
+
+      td {
+        padding: 12px;
+        font-size: 14px;
+        color: var(--text-primary);
+        border-bottom: 1px solid var(--border-hairline);
+        vertical-align: middle;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      tbody tr:hover {
+        background-color: #f8fafc;
+      }
+
+      .cell-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .status-text {
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .status-text.is-stored {
+        color: var(--status-active);
+      }
+
+      .status-text.is-returned {
+        color: var(--status-done);
+      }
+
+      .row-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        white-space: nowrap;
+      }
+
+      .empty-state {
+        padding: 36px 16px;
+        text-align: center;
+        color: var(--text-secondary);
+        font-size: 14px;
+      }
+
+      .empty-state p {
+        margin: 0 0 6px;
+      }
+
+      .empty-state-sub {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      /* Skeleton loading */
+      .skeleton-line {
+        height: 16px;
+        border-radius: 4px;
+        background-color: var(--bg-subtle);
+      }
+
+      /* Calculator Result */
+      .calc-result {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .calc-verdict-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .calc-verdict-label {
+        font-size: 13px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .calc-verdict-value {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .calc-verdict-value.is-transfer {
+        color: var(--status-danger);
+      }
+
+      .calc-verdict-value.is-stored {
+        color: var(--status-active);
+      }
+
+      .calc-verdict-value.is-warning {
+        color: var(--status-warning);
+      }
+
+      .calc-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .calc-metric-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .calc-metric-label {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .calc-metric-value {
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .calc-formula {
+        font-size: 13px;
+        color: var(--text-secondary);
+        background-color: var(--bg-subtle);
+        padding: 10px 12px;
+        border-radius: var(--radius-control);
+      }
+
+      .footer {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0 24px 36px;
+        font-size: 13px;
+        color: var(--text-muted);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 1023px) {
+        .workspace-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      @media (max-width: 767px) {
+        .topbar-inner {
+          padding: 12px 16px;
+          gap: 12px;
+        }
+        .topnav {
+          display: none;
+        }
+        .container {
+          padding: 20px 16px 40px;
+        }
+        .form-grid-3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .summary-strip {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .summary-cell + .summary-cell {
+          border-left: 0;
+          border-top: 1px solid var(--border-hairline);
+        }
+        .search-input {
+          width: 100%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand-wordmark">분실물 보관 대장</a>
+        <nav class="topnav" aria-label="주요 메뉴">
+          <a href="#register-section">분실물 등록</a>
+          <a href="#list-section">보관 목록</a>
+          <a href="#calculator-section">보관 기한 계산</a>
+        </nav>
+        <div class="topbar-action">
+          <span id="user-display" class="user-name-text hidden"></span>
+          <button id="auth-btn" type="button" class="btn btn-secondary btn-sm">Google 로그인</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="container">
+      <div class="page-intro">
+        <div>
+          <h1 class="page-title">분실물 관리 및 보관 기한 계산</h1>
+          <p class="page-subtitle">
+            습득한 물품을 Firestore에 기록하고 반환 상태와 이관 대상 여부를 확인합니다.
+          </p>
+        </div>
+      </div>
+
+      <section class="summary-strip" aria-label="보관 현황 요약">
+        <div class="summary-cell">
+          <span class="summary-label">전체 등록 물품</span>
+          <span id="stat-total" class="summary-value tabular">0건</span>
+        </div>
+        <div class="summary-cell">
+          <span class="summary-label">현재 보관중</span>
+          <span id="stat-stored" class="summary-value tabular">0건</span>
+        </div>
+        <div class="summary-cell">
+          <span class="summary-label">반환 완료</span>
+          <span id="stat-returned" class="summary-value tabular">0건</span>
+        </div>
+      </section>
+
+      <div class="workspace-grid">
+        <!-- Left Column: Lost Items Registration & Firestore List -->
+        <section class="panel" aria-label="분실물 등록 및 보관 목록">
+          <div id="register-section" class="panel-section">
+            <h2 class="section-heading">분실물 등록</h2>
+            <p class="section-desc">
+              물품명, 분류, 발견 장소를 입력하면 ‘보관중’ 상태로 Firestore에 저장됩니다.
+            </p>
+
+            <div id="auth-notice" class="auth-notice">
+              <span class="auth-notice-text">
+                Firestore에 분실물을 저장하고 개인 보관 목록을 동기화하려면 Google 로그인이 필요합니다.
+              </span>
+              <button id="notice-login-btn" type="button" class="btn btn-primary btn-sm">
+                Google 로그인
+              </button>
+            </div>
+
+            <form id="register-form" novalidate>
+              <div class="form-grid-3">
+                <div class="field">
+                  <label for="input-item-name">물품명</label>
+                  <input
+                    id="input-item-name"
+                    name="itemName"
+                    type="text"
+                    maxlength="100"
+                    placeholder="예: 검정색 장우산"
+                    required
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="input-category">분류</label>
+                  <input
+                    id="input-category"
+                    name="category"
+                    type="text"
+                    maxlength="50"
+                    list="category-suggestions"
+                    placeholder="예: 우산 / 전자기기"
+                    required
+                  />
+                  <datalist id="category-suggestions">
+                    <option value="전자기기"></option>
+                    <option value="지갑/카드"></option>
+                    <option value="의류/잡화"></option>
+                    <option value="서류/신분증"></option>
+                    <option value="가방"></option>
+                    <option value="열쇠"></option>
+                    <option value="우산"></option>
+                    <option value="기타"></option>
+                  </datalist>
+                </div>
+
+                <div class="field">
+                  <label for="input-location">발견 장소</label>
+                  <input
+                    id="input-location"
+                    name="foundLocation"
+                    type="text"
+                    maxlength="120"
+                    placeholder="예: 본관 1층 안내데스크"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <span id="register-feedback" class="feedback-line" role="status" aria-live="polite"></span>
+                <button id="register-submit-btn" type="submit" class="btn btn-primary">
+                  등록하기
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div id="list-section" class="panel-section">
+            <h2 class="section-heading">분실물 목록</h2>
+            <p class="section-desc">
+              보관중인 항목의 [반환 완료] 버튼을 누르면 즉시 반환 완료 상태로 변경됩니다.
+            </p>
+
+            <div class="list-toolbar">
+              <div class="segmented" role="tablist" aria-label="상태 필터">
+                <button type="button" class="is-active" data-filter="all">전체</button>
+                <button type="button" data-filter="보관중">보관중</button>
+                <button type="button" data-filter="반환 완료">반환 완료</button>
+              </div>
+              <input
+                id="search-input"
+                type="search"
+                class="search-input"
+                placeholder="물품명·분류·장소 검색"
+                aria-label="분실물 검색"
+              />
+            </div>
+
+            <div id="list-container" class="table-wrap">
+              <div class="empty-state">
+                <p>Google 로그인 후 등록된 분실물 목록을 확인할 수 있습니다.</p>
+                <span class="empty-state-sub">로그인 상태는 브라우저에서 안전하게 유지됩니다.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Column: Retention / Transfer Calculator -->
+        <aside id="calculator-section" class="panel" aria-label="보관 기한 및 이관 대상 계산기">
+          <div class="panel-section">
+            <h2 class="section-heading">보관 기한 계산기</h2>
+            <p class="section-desc">
+              습득일과 기준일, 보관 기한(일)을 입력해 이관 대상 여부와 남은 일수를 계산합니다.
+            </p>
+
+            <form id="calc-form" class="form-stack" novalidate>
+              <div class="field">
+                <label for="input-found-date">습득일</label>
+                <input id="input-found-date" name="foundDate" type="date" required />
+              </div>
+
+              <div class="field">
+                <label for="input-base-date">기준일</label>
+                <input id="input-base-date" name="baseDate" type="date" required />
+              </div>
+
+              <div class="field">
+                <label for="input-retention-days">보관 기한(일)</label>
+                <input
+                  id="input-retention-days"
+                  name="retentionDays"
+                  type="number"
+                  min="0"
+                  max="36500"
+                  step="1"
+                  value="180"
+                  placeholder="예: 180"
+                  required
+                />
+              </div>
+
+              <div class="form-actions">
+                <span id="calc-feedback" class="feedback-line" role="status" aria-live="polite"></span>
+                <button id="calc-submit-btn" type="submit" class="btn btn-primary">
+                  계산하기
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div id="calc-result-section" class="panel-section">
+            <div id="calc-empty" class="empty-state">
+              <p>습득일, 기준일, 보관 기한(일)을 입력한 뒤 [계산하기]를 눌러주세요.</p>
+              <span class="empty-state-sub">경과일 = 기준일 − 습득일</span>
+            </div>
+
+            <div id="calc-output" class="calc-result hidden" aria-live="polite">
+              <div class="calc-verdict-row">
+                <span class="calc-verdict-label">판정 결과</span>
+                <span id="calc-verdict" class="calc-verdict-value"></span>
+              </div>
+
+              <div class="calc-metrics">
+                <div class="calc-metric-item">
+                  <span class="calc-metric-label">경과일</span>
+                  <span id="calc-elapsed" class="calc-metric-value tabular">0일</span>
+                </div>
+                <div class="calc-metric-item">
+                  <span id="calc-remaining-label" class="calc-metric-label">남은 일수</span>
+                  <span id="calc-remaining" class="calc-metric-value tabular">0일</span>
+                </div>
+              </div>
+
+              <div id="calc-formula-text" class="calc-formula tabular"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>분실물 보관 대장 · 단일 HTML 문서</span>
+      <span>Firestore 실시간 동기화</span>
+    </footer>
+
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        onAuthStateChanged,
+        signInWithPopup,
+        signOut,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+      import {
+        getFirestore,
+        collection,
+        doc,
+        query,
+        where,
+        limit,
+        onSnapshot,
+        addDoc,
+        updateDoc,
+        deleteDoc,
+        getDocFromServer,
+        serverTimestamp,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+      // Embedded fallback config for single-file GitHub Pages deployment
+      const EMBEDDED_FIREBASE_CONFIG = {
+        projectId: 'silicon-incline-pvr20',
+        appId: '1:709892509245:web:cca048160b9ccd4666a454',
+        apiKey: 'AIzaSyCMDHmst-UA31FFnO4oEAmVpzb-CFcOAlg',
+        authDomain: 'silicon-incline-pvr20.firebaseapp.com',
+        firestoreDatabaseId: 'ai-studio-c474d7de-b373-43ed-909d-d1c3f9f9e486',
+        storageBucket: 'silicon-incline-pvr20.firebasestorage.app',
+        messagingSenderId: '709892509245',
+      };
+
+      async function loadFirebaseConfig() {
+        try {
+          const response = await fetch('./firebase-applet-config.json', { cache: 'no-store' });
+          if (response.ok) {
+            const parsed = await response.json();
+            if (parsed && parsed.projectId && parsed.apiKey) {
+              return parsed;
+            }
+          }
+        } catch {
+          // Use embedded config when deployed standalone on GitHub Pages
+        }
+        return EMBEDDED_FIREBASE_CONFIG;
+      }
+
+      const firebaseConfig = await loadFirebaseConfig();
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      const googleProvider = new GoogleAuthProvider();
+
+      const OperationType = Object.freeze({
+        CREATE: 'create',
+        UPDATE: 'update',
+        DELETE: 'delete',
+        LIST: 'list',
+        GET: 'get',
+        WRITE: 'write',
+      });
+
+      function handleFirestoreError(error, operationType, path) {
+        const user = auth.currentUser;
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          authInfo: {
+            userId: user ? user.uid : null,
+            email: user ? user.email : null,
+            emailVerified: user ? user.emailVerified : null,
+            isAnonymous: user ? user.isAnonymous : null,
+            tenantId: user ? user.tenantId : null,
+            providerInfo:
+              user && Array.isArray(user.providerData)
+                ? user.providerData.map((provider) => ({
+                    providerId: provider.providerId,
+                    email: provider.email,
+                  }))
+                : [],
+          },
+          operationType,
+          path,
+        };
+        console.error('Firestore Error:', JSON.stringify(errInfo));
+        throw new Error(JSON.stringify(errInfo));
+      }
+
+      async function testConnection() {
+        try {
+          await getDocFromServer(doc(db, 'test', 'connection'));
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration.');
+          }
+        }
+      }
+      testConnection();
+
+      // DOM elements
+      const authBtn = document.getElementById('auth-btn');
+      const noticeLoginBtn = document.getElementById('notice-login-btn');
+      const authNotice = document.getElementById('auth-notice');
+      const userDisplay = document.getElementById('user-display');
+
+      const statTotal = document.getElementById('stat-total');
+      const statStored = document.getElementById('stat-stored');
+      const statReturned = document.getElementById('stat-returned');
+
+      const registerForm = document.getElementById('register-form');
+      const inputItemName = document.getElementById('input-item-name');
+      const inputCategory = document.getElementById('input-category');
+      const inputLocation = document.getElementById('input-location');
+      const registerSubmitBtn = document.getElementById('register-submit-btn');
+      const registerFeedback = document.getElementById('register-feedback');
+
+      const filterButtons = Array.from(document.querySelectorAll('[data-filter]'));
+      const searchInput = document.getElementById('search-input');
+      const listContainer = document.getElementById('list-container');
+
+      const calcForm = document.getElementById('calc-form');
+      const inputFoundDate = document.getElementById('input-found-date');
+      const inputBaseDate = document.getElementById('input-base-date');
+      const inputRetentionDays = document.getElementById('input-retention-days');
+      const calcFeedback = document.getElementById('calc-feedback');
+      const calcEmpty = document.getElementById('calc-empty');
+      const calcOutput = document.getElementById('calc-output');
+      const calcVerdict = document.getElementById('calc-verdict');
+      const calcElapsed = document.getElementById('calc-elapsed');
+      const calcRemainingLabel = document.getElementById('calc-remaining-label');
+      const calcRemaining = document.getElementById('calc-remaining');
+      const calcFormulaText = document.getElementById('calc-formula-text');
+
+      // Application state
+      let currentUser = null;
+      let authReady = false;
+      let items = [];
+      let activeFilter = 'all';
+      let searchQuery = '';
+      let isLoadingItems = false;
+      let unsubscribeItems = null;
+
+      function setFeedback(el, message, type = '') {
+        el.textContent = message;
+        el.className = 'feedback-line';
+        if (type === 'error') el.classList.add('is-error');
+        if (type === 'success') el.classList.add('is-success');
+      }
+
+      function formatLocalDateInput(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function formatDisplayDate(timestamp) {
+        if (!timestamp || typeof timestamp.toDate !== 'function') {
+          return '방금 전';
+        }
+        const d = timestamp.toDate();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${y}-${m}-${day} ${hh}:${mm}:${ss}`;
+      }
+
+      function updateSummaryStats() {
+        const total = items.length;
+        const stored = items.filter((item) => item.status === '보관중').length;
+        const returned = items.filter((item) => item.status === '반환 완료').length;
+
+        statTotal.textContent = `${total}건`;
+        statStored.textContent = `${stored}건`;
+        statReturned.textContent = `${returned}건`;
+      }
+
+      function renderSkeletonRows() {
+        listContainer.innerHTML = '';
+        const table = document.createElement('table');
+        const tbody = document.createElement('tbody');
+        for (let i = 0; i < 3; i += 1) {
+          const tr = document.createElement('tr');
+          for (let j = 0; j < 5; j += 1) {
+            const td = document.createElement('td');
+            const bar = document.createElement('div');
+            bar.className = 'skeleton-line';
+            bar.style.width = j === 0 ? '120px' : '72px';
+            td.appendChild(bar);
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        listContainer.appendChild(table);
+      }
+
+      function renderEmptyState(titleText, subText) {
+        listContainer.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'empty-state';
+        const p = document.createElement('p');
+        p.textContent = titleText;
+        const sub = document.createElement('span');
+        sub.className = 'empty-state-sub';
+        sub.textContent = subText;
+        box.appendChild(p);
+        box.appendChild(sub);
+        listContainer.appendChild(box);
+      }
+
+      function renderItemsList() {
+        updateSummaryStats();
+
+        if (!authReady) {
+          renderSkeletonRows();
+          return;
+        }
+
+        if (!currentUser) {
+          renderEmptyState(
+            'Google 로그인 후 등록된 분실물 목록을 확인할 수 있습니다.',
+            '상단 또는 입력창 위의 [Google 로그인] 버튼을 눌러 시작하세요.'
+          );
+          return;
+        }
+
+        if (isLoadingItems) {
+          renderSkeletonRows();
+          return;
+        }
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = items.filter((item) => {
+          const matchesStatus = activeFilter === 'all' || item.status === activeFilter;
+          const matchesQuery =
+            !q ||
+            item.itemName.toLowerCase().includes(q) ||
+            item.category.toLowerCase().includes(q) ||
+            item.foundLocation.toLowerCase().includes(q);
+          return matchesStatus && matchesQuery;
+        });
+
+        if (items.length === 0) {
+          renderEmptyState(
+            '등록된 분실물이 없습니다.',
+            '위 입력칸에 물품명, 분류, 발견 장소를 입력하고 [등록하기]를 눌러 첫 분실물을 등록하세요.'
+          );
+          return;
+        }
+
+        if (filtered.length === 0) {
+          renderEmptyState(
+            '조건에 일치하는 분실물이 없습니다.',
+            '상태 필터나 검색어를 조정해 보세요.'
+          );
+          return;
+        }
+
+        listContainer.innerHTML = '';
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        ['물품명', '분류 · 발견 장소', '등록일', '상태', '관리'].forEach((label, idx) => {
+          const th = document.createElement('th');
+          th.textContent = label;
+          if (idx === 4) {
+            th.style.textAlign = 'right';
+          }
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        filtered.forEach((item) => {
+          const tr = document.createElement('tr');
+
+          const tdName = document.createElement('td');
+          tdName.style.fontWeight = '600';
+          tdName.textContent = item.itemName;
+          tr.appendChild(tdName);
+
+          const tdMeta = document.createElement('td');
+          const catSpan = document.createElement('span');
+          catSpan.textContent = item.category;
+          const sepSpan = document.createElement('span');
+          sepSpan.className = 'cell-sub';
+          sepSpan.textContent = ' · ';
+          const locSpan = document.createElement('span');
+          locSpan.className = 'cell-sub';
+          locSpan.textContent = item.foundLocation;
+          tdMeta.appendChild(catSpan);
+          tdMeta.appendChild(sepSpan);
+          tdMeta.appendChild(locSpan);
+          tr.appendChild(tdMeta);
+
+          const tdDate = document.createElement('td');
+          tdDate.className = 'tabular cell-sub';
+          tdDate.style.whiteSpace = 'nowrap';
+          tdDate.textContent = formatDisplayDate(item.createdAt);
+          tr.appendChild(tdDate);
+
+          const tdStatus = document.createElement('td');
+          const statusSpan = document.createElement('span');
+          statusSpan.className =
+            item.status === '보관중' ? 'status-text is-stored' : 'status-text is-returned';
+          statusSpan.textContent = item.status;
+          tdStatus.appendChild(statusSpan);
+          tr.appendChild(tdStatus);
+
+          const tdActions = document.createElement('td');
+          const actionsWrap = document.createElement('div');
+          actionsWrap.className = 'row-actions';
+
+          if (item.status === '보관중') {
+            const returnBtn = document.createElement('button');
+            returnBtn.type = 'button';
+            returnBtn.className = 'btn btn-secondary btn-sm';
+            returnBtn.textContent = '반환 완료';
+            returnBtn.addEventListener('click', () => handleMarkReturned(item.id, returnBtn));
+            actionsWrap.appendChild(returnBtn);
+          }
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'btn btn-ghost-danger';
+          deleteBtn.textContent = '삭제';
+          deleteBtn.addEventListener('click', () => handleDeleteItem(item.id, deleteBtn));
+          actionsWrap.appendChild(deleteBtn);
+
+          tdActions.appendChild(actionsWrap);
+          tr.appendChild(tdActions);
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        listContainer.appendChild(table);
+      }
+
+      function subscribeLostItems(uid) {
+        if (unsubscribeItems) {
+          unsubscribeItems();
+          unsubscribeItems = null;
+        }
+        isLoadingItems = true;
+        renderItemsList();
+
+        const path = 'lost_items';
+        const q = query(collection(db, path), where('ownerId', '==', uid), limit(100));
+
+        unsubscribeItems = onSnapshot(
+          q,
+          (snapshot) => {
+            const loaded = snapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              ...docSnap.data(),
+            }));
+            loaded.sort((a, b) => {
+              const aMs =
+                a.createdAt && typeof a.createdAt.toMillis === 'function'
+                  ? a.createdAt.toMillis()
+                  : Date.now();
+              const bMs =
+                b.createdAt && typeof b.createdAt.toMillis === 'function'
+                  ? b.createdAt.toMillis()
+                  : Date.now();
+              return bMs - aMs;
+            });
+            items = loaded;
+            isLoadingItems = false;
+            renderItemsList();
+          },
+          (error) => {
+            isLoadingItems = false;
+            renderEmptyState(
+              '목록을 불러오는 중 오류가 발생했습니다.',
+              '잠시 후 다시 시도하거나 로그인 상태를 확인해 주세요.'
+            );
+            handleFirestoreError(error, OperationType.LIST, path);
+          }
+        );
+      }
+
+      async function handleGoogleLogin() {
+        try {
+          setFeedback(registerFeedback, '');
+          await signInWithPopup(auth, googleProvider);
+        } catch (error) {
+          console.error('Google Sign-In failed:', error);
+          setFeedback(
+            registerFeedback,
+            'Google 로그인에 실패했습니다. 팝업 차단을 해제하고 다시 시도해 주세요.',
+            'error'
+          );
+        }
+      }
+
+      async function handleLogout() {
+        try {
+          if (unsubscribeItems) {
+            unsubscribeItems();
+            unsubscribeItems = null;
+          }
+          await signOut(auth);
+        } catch (error) {
+          console.error('Sign-out failed:', error);
+        }
+      }
+
+      authBtn.addEventListener('click', () => {
+        if (currentUser) {
+          handleLogout();
+        } else {
+          handleGoogleLogin();
+        }
+      });
+
+      noticeLoginBtn.addEventListener('click', () => {
+        handleGoogleLogin();
+      });
+
+      onAuthStateChanged(auth, (user) => {
+        authReady = true;
+        currentUser = user;
+
+        if (user) {
+          authBtn.textContent = '로그아웃';
+          userDisplay.textContent = user.displayName || user.email || '로그인됨';
+          userDisplay.classList.remove('hidden');
+          authNotice.classList.add('hidden');
+          subscribeLostItems(user.uid);
+        } else {
+          if (unsubscribeItems) {
+            unsubscribeItems();
+            unsubscribeItems = null;
+          }
+          items = [];
+          isLoadingItems = false;
+          authBtn.textContent = 'Google 로그인';
+          userDisplay.textContent = '';
+          userDisplay.classList.add('hidden');
+          authNotice.classList.remove('hidden');
+          renderItemsList();
+        }
+      });
+
+      registerForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        setFeedback(registerFeedback, '');
+
+        if (!currentUser) {
+          setFeedback(registerFeedback, '등록하려면 먼저 Google 로그인을 해주세요.', 'error');
+          return;
+        }
+
+        const itemName = inputItemName.value.trim().slice(0, 100);
+        const category = inputCategory.value.trim().slice(0, 50);
+        const foundLocation = inputLocation.value.trim().slice(0, 120);
+
+        if (!itemName || !category || !foundLocation) {
+          setFeedback(
+            registerFeedback,
+            '물품명, 분류, 발견 장소를 모두 입력해 주세요.',
+            'error'
+          );
+          return;
+        }
+
+        registerSubmitBtn.disabled = true;
+        registerSubmitBtn.textContent = '등록 중...';
+
+        const path = 'lost_items';
+        try {
+          await addDoc(collection(db, path), {
+            itemName,
+            category,
+            foundLocation,
+            status: '보관중',
+            ownerId: currentUser.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          registerForm.reset();
+          setFeedback(registerFeedback, `‘${itemName}’이(가) 보관중으로 등록되었습니다.`, 'success');
+        } catch (error) {
+          setFeedback(registerFeedback, '저장 중 오류가 발생했습니다.', 'error');
+          handleFirestoreError(error, OperationType.CREATE, path);
+        } finally {
+          registerSubmitBtn.disabled = false;
+          registerSubmitBtn.textContent = '등록하기';
+        }
+      });
+
+      async function handleMarkReturned(itemId, buttonEl) {
+        if (!currentUser) return;
+        buttonEl.disabled = true;
+        buttonEl.textContent = '처리 중...';
+
+        const path = `lost_items/${itemId}`;
+        try {
+          await updateDoc(doc(db, 'lost_items', itemId), {
+            status: '반환 완료',
+            updatedAt: serverTimestamp(),
+          });
+          setFeedback(registerFeedback, '상태가 ‘반환 완료’로 변경되었습니다.', 'success');
+        } catch (error) {
+          buttonEl.disabled = false;
+          buttonEl.textContent = '반환 완료';
+          setFeedback(registerFeedback, '상태 변경 중 오류가 발생했습니다.', 'error');
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+      }
+
+      async function handleDeleteItem(itemId, buttonEl) {
+        if (!currentUser) return;
+        buttonEl.disabled = true;
+        buttonEl.textContent = '삭제 중...';
+
+        const path = `lost_items/${itemId}`;
+        try {
+          await deleteDoc(doc(db, 'lost_items', itemId));
+          setFeedback(registerFeedback, '분실물 항목이 삭제되었습니다.', 'success');
+        } catch (error) {
+          buttonEl.disabled = false;
+          buttonEl.textContent = '삭제';
+          setFeedback(registerFeedback, '삭제 중 오류가 발생했습니다.', 'error');
+          handleFirestoreError(error, OperationType.DELETE, path);
+        }
+      }
+
+      filterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter || 'all';
+          filterButtons.forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          renderItemsList();
+        });
+      });
+
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value;
+        renderItemsList();
+      });
+
+      // Retention Period & Transfer Calculator (Pure Client-Side Date Math)
+      function parseUtcDate(dateString) {
+        const parts = dateString.split('-').map(Number);
+        if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+          return null;
+        }
+        const [year, month, day] = parts;
+        return Date.UTC(year, month - 1, day);
+      }
+
+      function initializeCalculatorDefaults() {
+        const today = new Date();
+        inputBaseDate.value = formatLocalDateInput(today);
+      }
+      initializeCalculatorDefaults();
+
+      calcForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        setFeedback(calcFeedback, '');
+
+        const foundStr = inputFoundDate.value;
+        const baseStr = inputBaseDate.value;
+        const retentionRaw = inputRetentionDays.value.trim();
+
+        if (!foundStr || !baseStr || retentionRaw === '') {
+          setFeedback(
+            calcFeedback,
+            '습득일, 기준일, 보관 기한(일)을 모두 입력해 주세요.',
+            'error'
+          );
+          return;
+        }
+
+        const retentionDays = Number(retentionRaw);
+        if (!Number.isFinite(retentionDays) || !Number.isInteger(retentionDays) || retentionDays < 0) {
+          setFeedback(calcFeedback, '보관 기한(일)은 0 이상의 정수로 입력해 주세요.', 'error');
+          return;
+        }
+
+        const foundUtc = parseUtcDate(foundStr);
+        const baseUtc = parseUtcDate(baseStr);
+        if (foundUtc === null || baseUtc === null) {
+          setFeedback(calcFeedback, '올바른 날짜 형식을 입력해 주세요.', 'error');
+          return;
+        }
+
+        const MS_PER_DAY = 86400000;
+        const elapsedDays = Math.floor((baseUtc - foundUtc) / MS_PER_DAY);
+
+        if (elapsedDays < 0) {
+          setFeedback(
+            calcFeedback,
+            '기준일은 습득일보다 같거나 이후 날짜여야 합니다.',
+            'error'
+          );
+          calcEmpty.classList.remove('hidden');
+          calcOutput.classList.add('hidden');
+          return;
+        }
+
+        calcEmpty.classList.add('hidden');
+        calcOutput.classList.remove('hidden');
+
+        calcElapsed.textContent = `${elapsedDays}일`;
+        calcVerdict.className = 'calc-verdict-value';
+
+        if (elapsedDays >= retentionDays) {
+          const overdueDays = elapsedDays - retentionDays;
+          calcVerdict.textContent = '이관 대상';
+          calcVerdict.classList.add('is-transfer');
+          calcRemainingLabel.textContent = '남은 일수';
+          calcRemaining.textContent = '0일';
+          calcFormulaText.textContent =
+            overdueDays === 0
+              ? `경과일 ${elapsedDays}일 ≥ 보관 기한 ${retentionDays}일 (기한 만료 · 이관 대상)`
+              : `경과일 ${elapsedDays}일 ≥ 보관 기한 ${retentionDays}일 (기한 ${overdueDays}일 초과 · 이관 대상)`;
+        } else {
+          const remainingDays = retentionDays - elapsedDays;
+          calcVerdict.textContent = `보관 중 (남은 일수 ${remainingDays}일)`;
+          calcVerdict.classList.add(remainingDays <= 7 ? 'is-warning' : 'is-stored');
+          calcRemainingLabel.textContent = '남은 일수';
+          calcRemaining.textContent = `${remainingDays}일`;
+          calcFormulaText.textContent = `보관 기한 ${retentionDays}일 − 경과일 ${elapsedDays}일 = 남은 일수 ${remainingDays}일`;
+        }
+      });
+    </script>
+  </body>
+</html>

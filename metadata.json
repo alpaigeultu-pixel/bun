@@ -1,0 +1,8 @@
+{
+  "name": "분실물 관리 및 보관 기한 계산기",
+  "description": "분실물을 Firebase Firestore에 등록·관리하고 습득일과 기준일로 보관 경과일 및 이관 대상을 계산하는 단일 HTML 웹 앱입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
